@@ -8,7 +8,7 @@ import { Field } from "@/components/tian/fields";
 import { StepHeader } from "@/components/tian/step-header";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { OtpForm } from "@/components/tian/otp-form";
+import { hasSignupAccess } from "@/lib/signup-access";
 
 export const Route = createFileRoute("/create-account")({
   head: () => ({
@@ -31,7 +31,6 @@ function CreateAccount() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [checkEmail, setCheckEmail] = useState(false);
 
   const valid = fullName.trim().length > 1 && email.includes("@") && password.length >= 8;
 
@@ -43,60 +42,39 @@ function CreateAccount() {
     e.preventDefault();
     if (!valid) return;
     setBusy(true);
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        emailRedirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
-        data: { full_name: fullName.trim() },
-      },
-    });
-    setBusy(false);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+        },
+      });
 
-    if (error) {
-      toast.error(error.message || "We couldn't create your account. Please try again.");
-      return;
+      if (error) {
+        toast.error(error.message || "We couldn't create your account. Please try again.");
+        return;
+      }
+      // An email that already has an account returns a user with no identities and no email is sent.
+      if (data.user && (data.user.identities?.length ?? 0) === 0) {
+        toast.error("This email already has a TIAN account. Sign in instead.");
+        void navigate({ to: "/sign-in" });
+        return;
+      }
+      if (!hasSignupAccess(data.session)) {
+        toast.error(
+          "Your account was created, but automatic sign-in did not complete. Please try signing in with your email and password.",
+        );
+        void navigate({ to: "/sign-in" });
+        return;
+      }
+      toast.success("Account created");
+      void navigate({ to: "/account-setup", replace: true });
+    } catch {
+      toast.error("We couldn't connect. Please try again.");
+    } finally {
+      setBusy(false);
     }
-    // An email that already has an account returns a user with no identities and no email is sent.
-    if (data.user && (data.user.identities?.length ?? 0) === 0) {
-      toast.error("This email already has a TIAN account. Sign in instead.");
-      void navigate({ to: "/sign-in" });
-      return;
-    }
-    if (!data.session) {
-      setCheckEmail(true);
-      return;
-    }
-    toast.success("Account created");
-    void navigate({ to: "/account-setup", replace: true });
-  }
-
-  if (checkEmail) {
-    return (
-      <MobileShell tone="white">
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-          <h1 className="font-display text-xl font-extrabold tracking-tight text-foreground">
-            Enter your email code
-          </h1>
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
-            We sent a code to {email}. Type it below to finish creating your account.
-          </p>
-          <OtpForm
-            email={email.trim()}
-            type="signup"
-            onVerified={() => void navigate({ to: "/account-setup", replace: true })}
-            onResend={async () => {
-              const { error } = await supabase.auth.resend({ type: "signup", email: email.trim() });
-              if (error) throw error;
-            }}
-          />
-          <p className="max-w-xs rounded-xl bg-muted p-3 text-[11px] leading-relaxed text-muted-foreground">
-            If the email only shows a "Confirm" link and no code, tap the link — it confirms your
-            account too, then sign in.
-          </p>
-        </div>
-      </MobileShell>
-    );
   }
 
   return (

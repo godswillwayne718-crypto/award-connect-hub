@@ -84,7 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       refreshProfile: () => loadProfile(session?.user?.id),
       signOut: async () => {
-        await supabase.auth.signOut();
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
         setProfile(null);
       },
     }),

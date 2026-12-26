@@ -68,6 +68,10 @@ function SignIn() {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) {
+      if (error.code === "email_not_confirmed") {
+        toast.error("This older account is still unconfirmed. Try creating the account again with the same email, or ask the app owner for help in Users.");
+        return;
+      }
       toast.error(error.message || "We couldn't sign you in. Check your details and try again.");
       return;
     }

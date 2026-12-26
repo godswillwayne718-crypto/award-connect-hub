@@ -1,4 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
+import { Button } from "@/components/ui/button";
 import {
   Bell,
   Check,
@@ -61,6 +66,23 @@ const GROUPS: { title: string; items: { icon: typeof Bell; label: string; hint: 
 ];
 
 function SettingsScreen() {
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [signingOut, setSigningOut] = useState(false);
+  async function logout() {
+    setSigningOut(true);
+    try {
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      await signOut();
+      await navigate({ to: "/sign-in", replace: true });
+    } catch {
+      toast.error("Couldn't sign out. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  }
   return (
     <MobileShell>
       <header className="flex items-center gap-3 px-5 pb-2 pt-6">
@@ -115,12 +137,15 @@ function SettingsScreen() {
 
 
 
-        <button
+        <Button
           type="button"
+          variant="outline"
+          onClick={logout}
+          disabled={signingOut}
           className="flex w-full items-center justify-center gap-2 rounded-full border border-border bg-card py-3 text-sm font-bold text-destructive shadow-soft"
         >
           <LogOut className="size-4" /> Log out
-        </button>
+        </Button>
       </div>
     </MobileShell>
   );
